@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>French Learning Adventure</title>
+<style>
+    body {
+        background: #fdf6e3;
+        font-family: 'Arial', sans-serif;
+        margin: 0;
+        text-align: center;
+    }
+    #gameCanvas {
+        background: #fffae3;
+        display: block;
+        margin: 20px auto;
+        border: 4px solid #444;
+        border-radius: 8px;
+    }
+    button {
+        padding: 10px 20px;
+        margin: 10px;
+        border: none;
+        border-radius: 5px;
+        background-color: #ffb347;
+        color: white;
+        font-size: 16px;
+        cursor: pointer;
+    }
+    button:hover {
+        background-color: #ff9933;
+    }
+</style>
+</head>
+<body>
+
+<h1>French Learning Adventure</h1>
+<p>Track your daily progress while having fun!</p>
+<p id="progress"></p>
+
+<button onclick="startFlashcards()">Flashcards</button>
+<button onclick="startQuiz()">Quiz</button>
+<button onclick="startMouseGame()">Mouse & Cheese Game</button>
+
+<canvas id="gameCanvas" width="600" height="400"></canvas>
+
+<script>
+// ================== PROGRESS TRACKING ==================
+let progress = JSON.parse(localStorage.getItem('frenchProgress')) || { date: '', points: 0 };
+
+function updateProgress(points) {
+    let today = new Date().toLocaleDateString();
+    if (progress.date !== today) {
+        progress.date = today;
+        progress.points = 0;
+    }
+    progress.points += points;
+    localStorage.setItem('frenchProgress', JSON.stringify(progress));
+    document.getElementById('progress').innerText =
+        `Today's Score: ${progress.points} points`;
+}
+updateProgress(0);
+
+// ================== CANVAS SETUP ==================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// ================== FLASHCARDS ==================
+let flashcards = [
+    { fr: "Bonjour", en: "Hello" },
+    { fr: "Chat", en: "Cat" },
+    { fr: "Fromage", en: "Cheese" },
+    { fr: "Merci", en: "Thank you" },
+    { fr: "Pomme", en: "Apple" }
+];
+let flashIndex = 0;
+
+function startFlashcards() {
+    clearCanvas();
+    drawFlashcard();
+}
+
+function drawFlashcard() {
+    clearCanvas();
+    ctx.fillStyle = "#ffcc80";
+    ctx.fillRect(50, 100, 500, 200);
+    ctx.fillStyle = "#000";
+    ctx.font = "30px Arial";
+    ctx.fillText(flashcards[flashIndex].fr, 250, 180);
+    ctx.font = "20px Arial";
+    ctx.fillText("(Click to flip)", 230, 230);
+
+    canvas.onclick = () => {
+        clearCanvas();
+        ctx.fillStyle = "#ffcc80";
+        ctx.fillRect(50, 100, 500, 200);
+        ctx.fillStyle = "#000";
+        ctx.font = "30px Arial";
+        ctx.fillText(flashcards[flashIndex].en, 250, 180);
+        updateProgress(5);
+        flashIndex = (flashIndex + 1) % flashcards.length;
+        setTimeout(drawFlashcard, 1000);
+    };
+}
+
+// ================== QUIZ ==================
+let quizData = [
+    { q: "What is 'Bonjour'?", options: ["Hello", "Goodbye", "Thanks"], ans: 0 },
+    { q: "What is 'Fromage'?", options: ["Apple", "Cheese", "Dog"], ans: 1 }
+];
+
+function startQuiz() {
+    let score = 0;
+    let idx = 0;
+    function askQuestion() {
+        if (idx >= quizData.length) {
+            alert(`Quiz finished! Score: ${score}/${quizData.length}`);
+            updateProgress(score * 10);
+            clearCanvas();
+            return;
+        }
+        let q = quizData[idx];
+        let answer = prompt(`${q.q}\n${q.options.map((o,i)=>`${i+1}. ${o}`).join("\n")}`);
+        if (parseInt(answer) - 1 === q.ans) score++;
+        idx++;
+        askQuestion();
+    }
+    askQuestion();
+}
+
+// ================== MOUSE & CHEESE GAME ==================
+let box = 20;
+let mouse = [{x: 9*box, y: 10*box}];
+let direction = null;
+let cheese = spawnCheese();
+let words = ["Bonjour", "Merci", "Fromage", "Chat", "Pomme"];
+let wordIndex = 0;
+
+function startMouseGame() {
+    document.addEventListener("keydown", directionControl);
+    if (gameInterval) clearInterval(gameInterval);
+    mouse = [{x: 9*box, y: 10*box}];
+    direction = null;
+    cheese = spawnCheese();
+    wordIndex = 0;
+    gameInterval = setInterval(drawGame, 150);
+}
+
+function spawnCheese() {
+    return {
+        x: Math.floor(Math.random()* (canvas.width/box)) * box,
+        y: Math.floor(Math.random()* (canvas.height/box)) * box
+    };
+}
+
+function directionControl(e) {
+    if (e.keyCode == 37 && direction !== "RIGHT") direction = "LEFT";
+    else if (e.keyCode == 38 && direction !== "DOWN") direction = "UP";
+    else if (e.keyCode == 39 && direction !== "LEFT") direction = "RIGHT";
+    else if (e.keyCode == 40 && direction !== "UP") direction = "DOWN";
+}
+
+let gameInterval;
+
+function drawGame() {
+    clearCanvas();
+
+    // Draw cheese
+    ctx.fillStyle = "yellow";
+    ctx.beginPath();
+    ctx.arc(cheese.x + box/2, cheese.y + box/2, box/2, 0, Math.PI*2);
+    ctx.fill();
+
+    // Draw mouse
+    ctx.fillStyle = "gray";
+    for (let i = 0; i < mouse.length; i++) {
+        ctx.fillRect(mouse[i].x, mouse[i].y, box, box);
+    }
+
+    // Move mouse
+    let headX = mouse[0].x;
+    let headY = mouse[0].y;
+
+    if (direction === "LEFT") headX -= box;
+    if (direction === "UP") headY -= box;
+    if (direction === "RIGHT") headX += box;
+    if (direction === "DOWN") headY += box;
+
+    // Check cheese eat
+    if (headX === cheese.x && headY === cheese.y) {
+        mouse.unshift({x: headX, y: headY});
+        playFrenchWord(words[wordIndex]);
+        wordIndex = (wordIndex + 1) % words.length;
+        updateProgress(10);
+        cheese = spawnCheese();
+    } else {
+        mouse.pop();
+        mouse.unshift({x: headX, y: headY});
+    }
+
+    // Collision with walls or itself
+    if (headX < 0 || headY < 0 || headX >= canvas.width || headY >= canvas.height ||
+        mouse.slice(1).some(p => p.x === headX && p.y === headY)) {
+        clearInterval(gameInterval);
+        alert("Game Over!");
+    }
+}
+
+function playFrenchWord(word) {
+    let utterance = new SpeechSynthesisUtterance(word);
+    utterance.lang = "fr-FR";
+    speechSynthesis.speak(utterance);
+}
+
+function clearCanvas() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+</script>
+
+</body>
+</html>
